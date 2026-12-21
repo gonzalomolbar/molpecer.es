@@ -39,6 +39,16 @@ document.addEventListener('DOMContentLoaded', function () {
   ['pointerup', 'pointercancel'].forEach(function (ev) { canvas.addEventListener(ev, function () { drawing = false; }); });
   $('doodle-clear').addEventListener('click', function () { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); touched = false; });
 
+  if (window.isPreview) {
+    $('preview-note').classList.remove('hidden');
+    $('send').classList.add('hidden');
+    ['photo', 'name', 'text', 'doodle-clear'].forEach(function (id) { $(id).disabled = true; });
+    document.querySelectorAll('#palette button').forEach(function (b) { b.disabled = true; });
+    canvas.classList.add('locked');
+    document.querySelector('header.top h1 a').setAttribute('href', '/preview');
+    return;
+  }
+
   function status(msg, isError) { $('status').textContent = msg || ''; $('status').classList.toggle('error', !!isError); }
 
   // send

@@ -1,6 +1,7 @@
 // CloudFront Function (runtime cloudfront-js-2.0), viewer-request on both behaviors.
 // Gate for the calendar site: path allow-list, site mode, signed visitor cookie.
-// Key-value store keys: mode (open|paused|closed), secret (HMAC key for the visitor cookie).
+// Key-value store keys: mode (open|paused|closed), secret (HMAC key for the visitor cookie),
+// preview (on|off; unset means on): whether the paper pass is required, see below.
 import cf from 'cloudfront';
 import crypto from 'crypto';
 
@@ -10,10 +11,18 @@ var kvs = cf.kvs();
 // Every other host, including RedirectDomainName (printed on the paper), is redirected here.
 var SITE_HOST = 'calendar-2027.toribios.molpecer.es';
 
+// Paper pass: the printed address (RedirectDomainName, the QR on the paper) hands out a signed
+// cookie for the parent domain. The front page and submissions need it; everyone else gets /preview.
+// preview=off in the store lifts the requirement (the pass keeps being handed out).
+// calendar2027_paper = <expiry>.<sig>, sig = first 32 hex chars of HMAC-SHA256("paper.expiry", secret).
+var PAPER_COOKIE = 'calendar2027_paper';
+var PAPER_SECONDS = 400 * 86400; // browsers cap cookie lifetime at 400 days
+var PAPER_ATTRS = 'Domain=toribios.molpecer.es; Path=/; Max-Age=' + PAPER_SECONDS + '; Secure; HttpOnly; SameSite=Lax';
+
 var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june',
   'july', 'august', 'september', 'october', 'november', 'december'];
 
-var PAGES = { '/': '/index.html', '/index.html': '/index.html', '/month.html': '/month.html',
+var PAGES = { '/': '/index.html', '/index.html': '/index.html', '/preview': '/index.html', '/preview/': '/index.html', '/month.html': '/month.html',
   '/months': '/months.html', '/months/': '/months.html', '/months.html': '/months.html',
   '/wall': '/wall/index.html', '/wall/': '/wall/index.html', '/wall/index.html': '/wall/index.html', '/404.html': '/404.html' };
 
@@ -52,6 +61,23 @@ async function sessionKind(request, secret) {
   return expected === sig ? kind : '';
 }
 
+function paperSig(exp, secret) {
+  return crypto.createHmac('sha256', secret).update('paper.' + exp).digest('hex').slice(0, 32);
+}
+async function hasPaper(request) {
+  var parts = cookie(request, PAPER_COOKIE).split('.');
+  if (parts.length !== 2 || !/^[0-9]{1,12}$/.test(parts[0]) || parts[1].length !== 32) { return false; }
+  if (parseInt(parts[0], 10) * 1000 <= Date.now()) { return false; }
+  var secret = await kv('secret');
+  return !!secret && paperSig(parts[0], secret) === parts[1];
+}
+
+// True when this request must stay on the preview: preview mode on (default) and no paper pass.
+async function previewOnly(request) {
+  if ((await kv('preview')) === 'off') { return false; }
+  return !(await hasPaper(request));
+}
+
 async function handler(event) {
   var request = event.request;
   var uri = request.uri;
@@ -64,8 +90,15 @@ async function handler(event) {
   // Before the mode check, so the printed address redirects whether the site is open, paused or closed.
   var host = request.headers.host ? request.headers.host.value.toLowerCase() : '';
   if (host && host !== SITE_HOST) {
-    return { statusCode: 301, statusDescription: 'Moved Permanently', headers: {
-      location: { value: 'https://' + SITE_HOST + uri }, 'cache-control': { value: 'public, max-age=3600' } } };
+    // no-store so every scan reaches this line and renews the paper pass.
+    var moved = { statusCode: 301, statusDescription: 'Moved Permanently', headers: {
+      location: { value: 'https://' + SITE_HOST + uri }, 'cache-control': { value: 'no-store' } } };
+    var secret = await kv('secret');
+    if (secret) {
+      var exp = String(Math.floor(Date.now() / 1000) + PAPER_SECONDS);
+      moved.cookies = { calendar2027_paper: { value: exp + '.' + paperSig(exp, secret), attributes: PAPER_ATTRS } };
+    }
+    return moved;
   }
 
   var mode = await kv('mode');
@@ -80,10 +113,15 @@ async function handler(event) {
 
   if (isApi) {
     if (mode === 'paused') { return deny(503, 'paused', null); }
+    if (uri === '/api/posts' && (await previewOnly(request))) { return deny(403, 'preview', null); }
     if (!/^\/api\/[a-z0-9\/._-]*$/i.test(uri)) { return reply(403, 'text/plain', 'forbidden'); }
     return request;
   }
 
+  if ((uri === '/' || uri === '/index.html') && (await previewOnly(request))) {
+    return { statusCode: 302, statusDescription: 'Found', headers: {
+      location: { value: '/preview' }, 'cache-control': { value: 'no-store' } } };
+  }
   if (PAGES[uri]) { request.uri = PAGES[uri]; return request; }
   if (/^\/assets\/[a-z0-9._-]+$/.test(uri)) { return request; }
 

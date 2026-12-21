@@ -1,23 +1,44 @@
 name: Calendar 2027 switch
 
 # Manual kill switch, usable from the GitHub app: Actions, "Calendar 2027 switch", Run workflow.
-#   status  show mode, concurrency and distribution state
-#   open    mode open, functions back to normal concurrency
-#   pause   no API calls; pages and month photos keep working
-#   close   one static "closed" page, zero origin traffic
-#   off     close, then concurrency 0 on both functions
-#   disable turn the distribution itself off (minutes); the only step that also stops per-request charges
-#   enable  turn the distribution back on (minutes), then run "open"
+# Three independent choices, all "unchanged" by default. Each run applies site, then preview, then
+# distribution, and always ends by showing the current state (a run with all unchanged only shows it).
+# Site (a ladder, from open to fully off; takes seconds):
+#   unchanged  leave it as it is
+#   open       mode open, functions back to normal concurrency
+#   pause      no API calls; pages and month photos keep working
+#   close      one static "closed" page, zero origin traffic
+#   off        close, then concurrency 0 on both functions
+# Preview:
+#   unchanged  leave it as it is
+#   on         only visitors who came through the QR on the paper get the form; everyone else sees /preview (default)
+#   off        everyone gets the form and can submit
+# Distribution (the CloudFront distribution itself; takes a few minutes to apply at every edge):
+#   unchanged  leave it as it is
+#   disable    the address stops answering; the only step that also stops per-request charges
+#   enable     the address answers again, in whatever site mode was last set (pick "open" too to reopen)
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: What to do
+        description: Site
         type: choice
         required: true
-        default: status
-        options: [status, open, pause, close, "off", disable, enable]
+        default: unchanged
+        options: [unchanged, open, pause, close, "off"]
+      preview:
+        description: Preview (paper pass required for the form)
+        type: choice
+        required: true
+        default: unchanged
+        options: [unchanged, "on", "off"]
+      distribution:
+        description: Distribution (minutes to apply)
+        type: choice
+        required: true
+        default: unchanged
+        options: [unchanged, disable, enable]
 
 permissions:
   contents: read
@@ -37,7 +58,13 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-1
       - name: Run
+        env:
+          ACTION: ${{ inputs.action }}
+          PREVIEW: ${{ inputs.preview }}
+          DISTRIBUTION: ${{ inputs.distribution }}
         run: |
-          { calendar-2027/tools/switch.sh "${{ inputs.action }}"
-            if [ "${{ inputs.action }}" != status ]; then echo "--- now:"; calendar-2027/tools/switch.sh status; fi
+          { if [ "$ACTION" != unchanged ]; then calendar-2027/tools/switch.sh "$ACTION"; fi
+            if [ "$PREVIEW" != unchanged ]; then calendar-2027/tools/switch.sh "preview-$PREVIEW"; fi
+            if [ "$DISTRIBUTION" != unchanged ]; then calendar-2027/tools/switch.sh "$DISTRIBUTION"; fi
+            echo "--- now:"; calendar-2027/tools/switch.sh status
           } | tee -a "$GITHUB_STEP_SUMMARY"

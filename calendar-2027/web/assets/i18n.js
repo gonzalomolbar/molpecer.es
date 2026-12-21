@@ -21,6 +21,7 @@ window.I18N = {
     empty_month: 'Todavía no hay fotos aquí.', all_months: 'Todos los meses', home: 'Portada',
     months: ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'],
     not_found: 'Esa página no existe.',
+    preview_note: 'Vista previa: desde aquí no se puede enviar nada. Los envíos llegan desde el código QR del calendario impreso.',
   },
   en: {
     title: 'Calendar 2027',
@@ -43,6 +44,7 @@ window.I18N = {
     empty_month: 'No photos here yet.', all_months: 'All months', home: 'Front page',
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
     not_found: 'That page does not exist.',
+    preview_note: 'Preview: nothing can be sent from here. Submissions come from the QR code on the printed calendar.',
   }
 };
 window.MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];

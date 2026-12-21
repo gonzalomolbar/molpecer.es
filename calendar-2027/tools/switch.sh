@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Kill switch, by hand with the owner's profile. Takes effect in seconds.
-#   tools/switch.sh status | open | pause | close | off | disable | enable
+#   tools/switch.sh status | open | pause | close | off | disable | enable | preview-on | preview-off
 # The same actions are available as the GitHub workflow "Calendar 2027 switch".
 #   open    = mode open and functions back to their normal concurrency (api 5, processor 2)
 #   pause   = mode paused: no API calls, pages and month photos keep working
@@ -8,6 +8,8 @@
 #   off     = close, then concurrency 0 on api and processor (nothing can execute)
 #   disable = last resort: turn the distribution itself off (minutes to apply; stops request charges)
 #   enable  = turn the distribution back on (minutes), then run "open"
+#   preview-on  = front page and submitting need the paper pass (QR on the paper); others get /preview (default)
+#   preview-off = everyone gets the form and can submit
 set -euo pipefail
 ACTION="${1:-status}"
 if [ -z "${GITHUB_ACTIONS:-}" ]; then export AWS_PROFILE="${AWS_PROFILE:-personal}"; fi
@@ -16,11 +18,13 @@ STACK=calendar-2027
 outputs() { aws cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 KVS_ARN="$(outputs KeyValueStoreArn)"
 
-mode_set() {
+kv_set() {
   local etag; etag="$(aws cloudfront-keyvaluestore describe-key-value-store --kvs-arn "$KVS_ARN" --query ETag --output text)"
-  aws cloudfront-keyvaluestore put-key --kvs-arn "$KVS_ARN" --key mode --value "$1" --if-match "$etag" > /dev/null
-  echo "mode=$1"
+  aws cloudfront-keyvaluestore put-key --kvs-arn "$KVS_ARN" --key "$1" --value "$2" --if-match "$etag" > /dev/null
+  echo "$1=$2"
 }
+kv_get() { aws cloudfront-keyvaluestore get-key --kvs-arn "$KVS_ARN" --key "$1" --query Value --output text 2>/dev/null || echo "${2:-(unset)}"; }
+mode_set() { kv_set mode "$1"; }
 concurrency() {
   aws lambda put-function-concurrency --function-name calendar-2027-api --reserved-concurrent-executions "$1" > /dev/null
   aws lambda put-function-concurrency --function-name calendar-2027-processor --reserved-concurrent-executions "$2" > /dev/null
@@ -39,7 +43,8 @@ distribution() {
 
 case "$ACTION" in
   status)
-    echo "mode=$(aws cloudfront-keyvaluestore get-key --kvs-arn "$KVS_ARN" --key mode --query Value --output text 2>/dev/null || echo '(unset)')"
+    echo "mode=$(kv_get mode)"
+    echo "preview=$(kv_get preview '(unset: on)')"
     for f in calendar-2027-api calendar-2027-processor; do
       echo "$f concurrency=$(aws lambda get-function-concurrency --function-name $f --query ReservedConcurrentExecutions --output text)"
     done
@@ -50,5 +55,7 @@ case "$ACTION" in
   off)   mode_set closed; concurrency 0 0 ;;
   disable) distribution false ;;
   enable)  distribution true ;;
-  *) echo "usage: $0 status|open|pause|close|off|disable|enable"; exit 64 ;;
+  preview-on)  kv_set preview on ;;
+  preview-off) kv_set preview off ;;
+  *) echo "usage: $0 status|open|pause|close|off|disable|enable|preview-on|preview-off"; exit 64 ;;
 esac
