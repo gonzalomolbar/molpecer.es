@@ -182,6 +182,16 @@ body {
     color: var(--primary);
 }
 
+.project + .project {
+    margin-top: 40px;
+}
+
+/* Photo shown whole: keep its proportions at any width */
+.project img.banner {
+    height: auto;
+    aspect-ratio: 1400 / 933;
+}
+
 /* Experience */
 .job {
     margin-bottom: 35px;
@@ -205,54 +215,6 @@ body {
 
 .job p {
     color: var(--gray);
-}
-
-/* 2027 Calendar */
-.calendar {
-    background: var(--card-bg);
-    border-radius: 12px;
-    box-shadow: var(--shadow);
-    padding: 25px;
-}
-
-.calendar-intro {
-    display: grid;
-    grid-template-columns: 220px 1fr;
-    gap: 30px;
-    align-items: start;
-}
-
-.calendar-cover img {
-    width: 100%;
-    display: block;
-    border-radius: 8px;
-    box-shadow: var(--shadow);
-}
-
-.calendar-text p {
-    color: var(--gray);
-    margin-bottom: 15px;
-}
-
-.calendar-link {
-    color: var(--accent);
-    text-decoration: none;
-    font-weight: 500;
-}
-
-.calendar-link:hover {
-    text-decoration: underline;
-}
-
-@media (max-width: 600px) {
-    .calendar-intro {
-        grid-template-columns: 1fr;
-    }
-
-    .calendar-cover {
-        max-width: 260px;
-        margin: 0 auto;
-    }
 }
 
 /* Responsive */
