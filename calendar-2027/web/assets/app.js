@@ -64,7 +64,10 @@
     return powPromise;
   };
   window.resetProofOfWork = function () { powPromise = null; return window.proofOfWork(); };
-  document.addEventListener('DOMContentLoaded', function () { window.proofOfWork(); });
+  // /preview is the front page with the form switched off. The edge sends / here unless the
+  // browser came through the address printed on the paper (see edge/function.js, paper pass).
+  window.isPreview = /^\/preview\/?$/.test(location.pathname);
+  document.addEventListener('DOMContentLoaded', function () { if (!window.isPreview) window.proofOfWork(); });
 
   window.errorKey = function (status, data) {
     var e = (data && data.error) || '';

@@ -60,6 +60,9 @@ dt { color: var(--muted); }
 dd { margin: 0; word-break: break-all; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); margin-right: 4px; }
 .hidden { display: none !important; }
+.preview-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; font-size: 14px; }
+input:disabled, textarea:disabled, button:disabled { opacity: 0.55; cursor: not-allowed; }
+canvas.locked { pointer-events: none; opacity: 0.55; }
 footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 32px; }
 footer a { color: var(--muted); }
 .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
