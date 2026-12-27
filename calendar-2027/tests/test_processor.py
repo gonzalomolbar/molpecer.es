@@ -107,3 +107,18 @@ def test_mail_subject_strips_newlines(aws, monkeypatch):
     mail.notify({"pk": "POST#01ABC", "kind": "photo", "name": "Eve\r\nBcc: x@y", "text": "hi", "code": "EVE-1234", "visitor": {"city": "Madrid", "country": "ES", "device": "mobile", "ip": "1.2.3.4"}})
     assert "\n" not in captured["Content"]["Simple"]["Subject"]["Data"]
     assert captured["FromEmailAddress"] == "Calendar 2027 <calendar+2027@molpecer.es>"
+
+
+def test_mail_lists_favourites_only_when_there_are_some(aws, monkeypatch):
+    from shared import mail
+    captured = {}
+    class Fake:
+        def send_email(self, **kw): captured.update(kw)
+    monkeypatch.setattr(mail, "_ses", Fake())
+    post = {"pk": "POST#01ABC", "kind": "photo", "name": "Eve", "text": "hi", "code": "EVE-1234", "visitor": {}}
+    text = lambda: captured["Content"]["Simple"]["Body"]["Text"]["Data"]
+    mail.notify({**post, "favourites": ["may", "july"]})
+    assert "\nFavourite months: may, july\n" in text()
+    for none in ({}, {"favourites": []}):
+        mail.notify({**post, **none})
+        assert "Favourite" not in text()

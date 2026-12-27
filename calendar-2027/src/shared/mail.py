@@ -24,6 +24,7 @@ def notify(post):
         f"Name: {post.get('name') or '(none)'}",
         f"Code: {post.get('code')}",
         f"From: {where} · {v.get('device') or 'unknown device'} · {v.get('ip') or '?'}",
+        *([f"Favourite months: {', '.join(post['favourites'])}"] if post.get("favourites") else []),
         "",
         (post.get("text") or "").strip()[:2000],
         "",

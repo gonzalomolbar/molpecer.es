@@ -39,6 +39,32 @@ document.addEventListener('DOMContentLoaded', function () {
   ['pointerup', 'pointercancel'].forEach(function (ev) { canvas.addEventListener(ev, function () { drawing = false; }); });
   $('doodle-clear').addEventListener('click', function () { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); touched = false; });
 
+  // favourite months: up to MAX_FAVOURITES; at the limit the others switch off until one is released
+  var MAX_FAVOURITES = 3, favourites = [];
+  if ($('favourites')) { // a cached older page has no poll; sending must still work there
+    var monthButtons = window.MONTHS.map(function (m) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.addEventListener('click', function () {
+        var i = favourites.indexOf(m);
+        if (i >= 0) favourites.splice(i, 1); else if (favourites.length < MAX_FAVOURITES) favourites.push(m);
+        paintFavourites();
+      });
+      $('favourites').appendChild(b);
+      return b;
+    });
+    var paintFavourites = function () {
+      monthButtons.forEach(function (b, i) {
+        var on = favourites.indexOf(window.MONTHS[i]) >= 0;
+        b.textContent = window.monthName(i).slice(0, 3);
+        b.setAttribute('aria-label', window.monthName(i));
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.disabled = window.isPreview || (!on && favourites.length >= MAX_FAVOURITES);
+      });
+    };
+    paintFavourites();
+    document.addEventListener('langchange', paintFavourites);
+  }
+
   if (window.isPreview) {
     $('preview-note').classList.remove('hidden');
     $('send').classList.add('hidden');
@@ -60,7 +86,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (kind === 'doodle' && !touched) return status(window.t('err_empty'), true);
     $('send').disabled = true; status(window.t('sending'));
     var blob = kind === 'photo' ? photoBlob : await new Promise(function (r) { canvas.toBlob(r, 'image/png'); });
-    var body = { kind: kind, name: name, text: text, pow: await window.proofOfWork(), website: $('website').value };
+    var body = { kind: kind, name: name, text: text, favourites: favourites.slice(), pow: await window.proofOfWork(), website: $('website').value };
     body.upload = { size: blob.size, type: blob.type || 'image/jpeg' };
     var r = await window.api('POST', '/api/posts', body);
     if (r.status !== 201) {
