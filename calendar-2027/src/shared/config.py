@@ -18,6 +18,7 @@ MONTHS = ["january", "february", "march", "april", "may", "june",
           "july", "august", "september", "october", "november", "december"]
 ADMINS = ("toribios", "molpeceres")
 KINDS = ("photo", "doodle")
+MAX_FAVOURITES = 3  # months one submission can vote for; the form has the same number
 
 # The visitor cookie must outlive the calendar year; the edge also checks this.
 VISITOR_COOKIE_EXPIRY = 1832889600  # 2028-01-31T00:00:00Z

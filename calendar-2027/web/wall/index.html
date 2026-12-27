@@ -21,7 +21,7 @@
     <label for="who">Admin</label>
     <select id="who"><option value="toribios">Toribios</option><option value="molpeceres">Molpeceres</option></select>
     <label for="admin-code">Code</label>
-    <input type="text" id="admin-code" autocomplete="off" spellcheck="false">
+    <input type="password" id="admin-code" autocomplete="off" spellcheck="false">
     <button type="button" class="primary" id="enter">Enter</button>
     <div class="status" id="login-status"></div>
   </section>
@@ -34,6 +34,7 @@
         <select id="f-status"><option value="">Not deleted</option><option value="done">Done</option><option value="failed">Failed</option><option value="awaiting_upload">Awaiting upload</option><option value="deleted">Deleted</option></select>
       </div>
       <div class="row" style="margin-top: 10px"><button type="button" class="ghost" id="reload">Reload</button><button type="button" class="ghost" id="show-bans">Bans</button><span class="hint" id="count"></span></div>
+      <div class="hint" id="votes"></div>
     </div>
     <div class="card hidden" id="bans"></div>
     <div class="card" id="posts"></div>

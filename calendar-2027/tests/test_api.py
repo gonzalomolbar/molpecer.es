@@ -205,3 +205,95 @@ def test_honeypot_fakes_success(app):
     from shared import store
     assert store.post_for_code(body["code"]) is None
     assert call(app, "POST", "/api/posts", {"kind": "photo", "name": "Ana", "text": "x", "pow": "good", "upload": UP}, headers={"user-agent": ""})[2] == []
+
+
+def vote(app, favourites, net="203.0.113.9"):
+    body = {"kind": "photo", "name": "Ana", "pow": "good", "upload": UP, "favourites": favourites}
+    return call(app, "POST", "/api/posts", body, headers={"cloudfront-viewer-address": f"{net}:1"})
+
+
+def make_post(n, status="done", **fields):
+    from shared import store
+    post_id = f"{n:026d}"
+    store.create_post({"pk": f"POST#{post_id}", "sk": "POST", "id": post_id, "kind": "photo", "name": "Ana", "text": "",
+                       "created": store.now_iso(), "status": status, "visitor": {}, "actions": [], **fields}, "Ana")
+    return post_id
+
+
+def votes(app, jar):
+    status, body, _ = call(app, "GET", "/api/wall/votes", cookies=jar)
+    assert status == 200
+    return body["votes"]
+
+
+def test_favourites_are_optional(app):
+    from shared import store
+    _, body, _ = call(app, "POST", "/api/posts", {"kind": "photo", "name": "Ana", "pow": "good", "upload": UP})
+    assert store.get_post(body["id"])["favourites"] == []
+    for nothing in (None, []):
+        status, body, _ = vote(app, nothing)
+        assert status == 201 and store.get_post(body["id"])["favourites"] == []
+
+
+def test_favourites_up_to_three_in_calendar_order(app):
+    from shared import store
+    status, body, _ = vote(app, ["december", "may", "july"])
+    assert status == 201 and store.get_post(body["id"])["favourites"] == ["may", "july", "december"]
+    status, body, _ = vote(app, ["may", "may"])
+    assert status == 201 and store.get_post(body["id"])["favourites"] == ["may"]
+
+
+def test_bad_favourites_are_rejected_without_using_quota(app):
+    from shared import store
+    for bad in (["may", "june", "july", "august"], ["enero"], "may", {"may": True}, [3], [{}], [["may"]]):
+        status, body, _ = vote(app, bad)
+        assert (status, body["error"]) == (400, "bad_fields"), bad
+    assert store.list_posts()[0] == []
+    for _ in range(3):
+        assert vote(app, ["may"])[0] == 201
+
+
+def test_wall_shows_favourites(app):
+    jar = login(app)
+    old = make_post(1)
+    new = make_post(2, favourites=["may", "july"])
+    status, body, _ = call(app, "GET", "/api/wall/posts", cookies=jar)
+    assert status == 200
+    assert {p["id"]: p["favourites"] for p in body["posts"]} == {old: None, new: ["may", "july"]}
+    assert call(app, "GET", f"/api/wall/posts/{new}", cookies=jar)[1]["post"]["favourites"] == ["may", "july"]
+
+
+def test_votes_need_admin_and_count_only_arrived_posts(app):
+    assert call(app, "GET", "/api/wall/votes")[0] == 401
+    jar = login(app)
+    assert votes(app, jar) == {}
+    make_post(1, favourites=["may", "july"])
+    make_post(2, favourites=["july"])
+    make_post(3)
+    for n, status in enumerate(("awaiting_upload", "processing", "failed"), start=4):
+        make_post(n, status=status, favourites=["may"])
+    assert votes(app, jar) == {"may": 1, "july": 2}
+
+
+def test_deleted_posts_never_count(app):
+    from shared import store
+    jar = login(app)
+    make_post(1, favourites=["may"])
+    counted = make_post(2, favourites=["may", "july"])
+    assert votes(app, jar) == {"may": 2, "july": 1}
+    assert call(app, "DELETE", f"/api/wall/posts/{counted}", cookies=jar)[0] == 200
+    assert votes(app, jar) == {"may": 1}
+    assert store.get_post(counted)["favourites"] == []
+
+    busy = make_post(3, status="processing", favourites=["july"])
+    assert call(app, "DELETE", f"/api/wall/posts/{busy}", cookies=jar)[0] == 200
+    store.update_post(busy, status="done")  # the processor finishes after the delete
+    make_post(4, status="deleted", favourites=["july"])
+    assert votes(app, jar) == {"may": 1}
+
+
+def test_votes_count_past_one_wall_page(app):
+    jar = login(app)
+    for n in range(60):
+        make_post(n, favourites=["may"])
+    assert votes(app, jar) == {"may": 60}

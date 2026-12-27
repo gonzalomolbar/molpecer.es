@@ -177,15 +177,15 @@ def transition(post_id, from_status, to_status, **fields):
         raise
 
 
-def list_posts(kind=None, status=None, limit=50, cursor=None):
-    """Newest first. A scan is fine at a few thousand items; the wall is admin-only."""
+def list_posts(kind=None, status=None, limit=50, cursor=None, consistent=False):
+    """Newest first; limit=None returns everything. A scan is fine at a few thousand items; the wall is admin-only."""
     f = Attr("sk").eq("POST")
     if kind:
         f = f & Attr("kind").eq(kind)
     if status:
         f = f & Attr("status").eq(status)
     items = []
-    kwargs = {"FilterExpression": f}
+    kwargs = {"FilterExpression": f, "ConsistentRead": consistent}
     while True:
         page = table().scan(**kwargs)
         items.extend(page.get("Items", []))
@@ -196,5 +196,5 @@ def list_posts(kind=None, status=None, limit=50, cursor=None):
     if cursor:
         items = [i for i in items if i.get("id", "") < cursor]
     page_items = items[:limit]
-    next_cursor = page_items[-1]["id"] if len(items) > limit else None
+    next_cursor = page_items[-1]["id"] if limit and len(items) > limit else None
     return page_items, next_cursor

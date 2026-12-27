@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var single = /^[0-9A-Z]{26}$/.test(id);
     $('single-bar').classList.toggle('hidden', !single);
     $('filters-card').classList.toggle('hidden', single);
-    if (single) loadOne(id); else load(true);
+    if (single) loadOne(id); else load(true).then(loadVotes);
   }
   window.addEventListener('hashchange', route);
   $('all-posts').addEventListener('click', function () { history.replaceState(null, '', '/wall'); route(); });
@@ -56,15 +56,24 @@ document.addEventListener('DOMContentLoaded', function () {
     if (r.status !== 200) { $('count').textContent = 'error: ' + (r.data.error || r.status); return; }
     var list = r.data.posts;
     if (!$('f-status').value) list = list.filter(function (p) { return p.status !== 'deleted'; });
-    list.forEach(render);
+    list.forEach(function (p) { render(p); });
     items = items.concat(list);
     cursor = r.data.cursor;
     $('more').classList.toggle('hidden', !cursor);
     $('count').textContent = items.length + ' shown';
   }
   ['f-kind', 'f-status'].forEach(function (id) { $(id).addEventListener('change', function () { load(true); }); });
-  $('reload').addEventListener('click', function () { load(true); });
+  $('reload').addEventListener('click', function () { load(true).then(loadVotes); });
   $('more').addEventListener('click', function () { load(false); });
+
+  // Favourite months over all posts, whatever the filters show.
+  async function loadVotes() {
+    if (!$('votes')) return;
+    var r = await window.api('GET', '/api/wall/votes');
+    var votes = (r.status === 200 && r.data.votes) || {};
+    var months = window.MONTHS.filter(function (m) { return votes[m]; }).sort(function (a, b) { return votes[b] - votes[a]; });
+    $('votes').textContent = months.length ? 'Favourite months: ' + months.map(function (m) { return m + ' ' + votes[m]; }).join(' · ') : '';
+  }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
@@ -83,6 +92,7 @@ document.addEventListener('DOMContentLoaded', function () {
     body.appendChild(meta);
     body.appendChild(el('div', '', p.name || '(no name)'));
     if (p.text) body.appendChild(el('div', 'text', p.text));
+    if (p.favourites && p.favourites.length) body.appendChild(el('div', 'meta', 'Favourites: ' + p.favourites.join(', ')));
     var v = p.visitor || {};
     var det = el('details'); if (open) det.open = true; det.appendChild(el('summary', '', [v.city, v.country, v.device].filter(Boolean).join(' · ') || 'details'));
     var dl = el('dl');
@@ -96,7 +106,7 @@ document.addEventListener('DOMContentLoaded', function () {
       del.addEventListener('click', async function () {
         if (!confirm('Delete this post and its images?')) return;
         var r = await window.api('DELETE', '/api/wall/posts/' + p.id);
-        if (r.status === 200) { box.style.opacity = '0.4'; del.disabled = true; } else alert(r.data.error || 'error');
+        if (r.status === 200) { box.style.opacity = '0.4'; del.disabled = true; loadVotes(); } else alert(r.data.error || 'error');
       });
       actions.appendChild(del);
     }

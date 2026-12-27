@@ -64,6 +64,10 @@ def create_post(req):
         return error(400, "bad_fields")
     if not name:
         return error(400, "empty_name")
+    picked = body.get("favourites") or []
+    if not isinstance(picked, list) or len(picked) > config.MAX_FAVOURITES or any(m not in config.MONTHS for m in picked):
+        return error(400, "bad_fields")
+    favourites = [m for m in config.MONTHS if m in picked]  # calendar order, no repeats
     upload = body.get("upload")
     if not isinstance(upload, dict):
         return error(400, "missing_upload")
@@ -99,7 +103,7 @@ def create_post(req):
     now = store.now_iso()
     post = {
         "pk": f"POST#{post_id}", "sk": "POST", "id": post_id, "kind": kind,
-        "name": name, "text": text, "created": now, "status": "awaiting_upload",
+        "name": name, "text": text, "favourites": favourites, "created": now, "status": "awaiting_upload",
         "visitor": req.visitor(), "actions": [],
         "ttl": int(time.time()) + 2 * 86400,  # expires if never uploaded; the processor removes it
         "declared_size": size,
@@ -183,7 +187,7 @@ def wall_posts(req, who):
 
 
 def _wall_item(p):
-    item = {k: p.get(k) for k in ("id", "kind", "name", "text", "created", "status", "code", "visitor", "actions", "width", "height")}
+    item = {k: p.get(k) for k in ("id", "kind", "name", "text", "favourites", "created", "status", "code", "visitor", "actions", "width", "height")}
     if p.get("status") == "done":
         item["full"] = _signed_get(f"media/{p['id']}/full.webp")
         item["thumb"] = _signed_get(f"media/{p['id']}/thumb.webp")
@@ -213,8 +217,19 @@ def wall_delete(req, who, post_id):
         except Exception:
             pass
     actions = list(post.get("actions") or []) + [{"who": who, "what": "delete", "at": store.now_iso()}]
-    store.update_post(post_id, status="deleted", text="", actions=actions)
+    # The vote goes too: a post deleted while processing still ends up "done", and must not count.
+    store.update_post(post_id, status="deleted", text="", favourites=[], actions=actions)
     return respond(200, {"ok": True})
+
+
+def wall_votes(req, who):
+    """Favourite months over every post whose image arrived and that was not deleted."""
+    posts, _ = store.list_posts(status="done", limit=None, consistent=True)
+    votes = {}
+    for p in posts:
+        for m in p.get("favourites") or []:
+            votes[m] = votes.get(m, 0) + 1
+    return respond(200, {"votes": votes})
 
 
 def wall_ban(req, who):
@@ -276,6 +291,8 @@ def route(req):
             return wall_post(req, who, mm.group(1))
         if mm and m == "DELETE":
             return wall_delete(req, who, mm.group(1))
+        if p == "/api/wall/votes" and m == "GET":
+            return wall_votes(req, who)
         if p == "/api/wall/bans" and m == "GET":
             return wall_bans(req, who)
         if p == "/api/wall/bans" and m == "POST":
